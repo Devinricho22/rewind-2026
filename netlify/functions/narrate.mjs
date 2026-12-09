@@ -5,7 +5,9 @@
 //   1. Netlify AI Gateway via the OpenAI SDK. `new OpenAI()` takes no
 //      arguments — on Netlify the gateway injects the base URL + credentials
 //      through the environment at runtime. Model: env AI_MODEL, default
-//      "gpt-5-mini". The prompt asks for strict JSON.
+//      "gpt-4o-mini" (gpt-5-mini is not in the gateway's direct catalog —
+//      it fell back to OpenRouter, whose provider privacy settings reject
+//      every provider). The prompt asks for strict JSON.
 //   2. On ANY failure (no gateway, bad response, timeout…) we fall back to a
 //      deterministic local template generator. This endpoint must never 500
 //      just because the AI is down.
@@ -41,7 +43,7 @@ async function callModel(client, model, prompt) {
 
 async function tryAiGateway(recap, entries, stats) {
   const { default: OpenAI } = await import("openai");
-  const model = process.env.AI_MODEL || "gpt-5-mini";
+  const model = process.env.AI_MODEL || "gpt-4o-mini";
 
   const entryLines = entries
     .map((e) => `- ${MONTH_NAMES[e.month - 1]} [${e.category}]: ${e.text}`)
