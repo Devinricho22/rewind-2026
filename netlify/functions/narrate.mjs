@@ -27,9 +27,20 @@ function tokenMatches(provided, storedHash) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+async function callModel(client, model, prompt) {
+  const completion = await client.chat.completions.create({
+    model,
+    messages: [
+      { role: "system", content: "You write delightful year-in-review recaps. You always answer with valid JSON only." },
+      { role: "user", content: prompt },
+    ],
+    response_format: { type: "json_object" },
+  });
+  return completion?.choices?.[0]?.message?.content;
+}
+
 async function tryAiGateway(recap, entries, stats) {
   const { default: OpenAI } = await import("openai");
-  const client = new OpenAI(); // Netlify AI Gateway injects credentials.
   const model = process.env.AI_MODEL || "gpt-5-mini";
 
   const entryLines = entries
@@ -49,17 +60,28 @@ async function tryAiGateway(recap, entries, stats) {
     .filter(Boolean)
     .join("\n");
 
-  const completion = await client.chat.completions.create({
-    model,
-    messages: [
-      { role: "system", content: "You write delightful year-in-review recaps. You always answer with valid JSON only." },
-      { role: "user", content: prompt },
-    ],
-    response_format: { type: "json_object" },
-  });
-
-  const raw = completion?.choices?.[0]?.message?.content;
-  if (!raw) throw new Error("Empty AI response");
+  // Path 1: provider SDK env vars injected by the gateway (OPENAI_API_KEY /
+  // OPENAI_BASE_URL). Path 2: the always-injected gateway pair passed
+  // explicitly. Either may be the live route depending on team setup.
+  let raw;
+  const errors = [];
+  try {
+    raw = await callModel(new OpenAI(), model, prompt);
+  } catch (err) {
+    errors.push(`sdk: ${err?.message || err}`);
+  }
+  if (!raw && process.env.NETLIFY_AI_GATEWAY_BASE_URL && process.env.NETLIFY_AI_GATEWAY_KEY) {
+    try {
+      const client = new OpenAI({
+        apiKey: process.env.NETLIFY_AI_GATEWAY_KEY,
+        baseURL: process.env.NETLIFY_AI_GATEWAY_BASE_URL,
+      });
+      raw = await callModel(client, model, prompt);
+    } catch (err) {
+      errors.push(`gateway-pair: ${err?.message || err}`);
+    }
+  }
+  if (!raw) throw new Error(errors.join(" | ") || "Empty AI response");
   const parsed = JSON.parse(raw);
   if (
     typeof parsed.narrative !== "string" ||
@@ -111,14 +133,24 @@ export default async function handler(req) {
 
   let result;
   let source;
+  let aiError;
   try {
     result = await tryAiGateway(recap, entries, stats);
     source = "ai";
-  } catch {
+  } catch (err) {
+    aiError = String(err?.message || err);
+    console.error("narrate: AI gateway failed:", aiError);
     result = generateLocalNarrative(recap, entries, stats);
     source = "template";
   }
 
-  await store.saveNarrative(slug, result.narrative, result.superlatives);
-  return json({ narrative: result.narrative, superlatives: result.superlatives, source });
+  // Cache only AI results. A template fallback is served for this request
+  // but not persisted, so a later narrate can retry the gateway instead of
+  // locking the recap into a fallback narrative forever.
+  if (source === "ai") {
+    await store.saveNarrative(slug, result.narrative, result.superlatives);
+  }
+  const payload = { narrative: result.narrative, superlatives: result.superlatives, source };
+  if (body.debug === true && aiError) payload.aiError = aiError;
+  return json(payload);
 }
