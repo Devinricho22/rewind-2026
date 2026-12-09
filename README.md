@@ -10,6 +10,9 @@ timeline, confetti, and a downloadable PNG share card.
 **Live flow:** create on the landing page → get a public link like
 `/r/devin-2026-a1b2c3` → anyone can view the story, no login needed.
 
+**Live site:** https://rewind-2026-wpf1.netlify.app/
+**Sample recap (AI-narrated):** https://rewind-2026-wpf1.netlify.app/r/devin-2026-8607e6
+
 ## How Netlify primitives are the core of this app
 
 ### Netlify Database (core #1 — persistence)
@@ -29,7 +32,7 @@ those rows on every request.
 `POST /api/narrate` calls an LLM **through the Netlify AI Gateway** using the
 OpenAI SDK with zero configuration — `new OpenAI()` with no arguments; the
 gateway injects the endpoint and credentials at runtime. The model is chosen
-with the `AI_MODEL` env var (default `gpt-5-mini`). The prompt returns strict
+with the `AI_MODEL` env var (default `gpt-4o-mini`). The prompt returns strict
 JSON (`{ narrative, superlatives[] }`), which is **cached back into Netlify
 Database** — generation happens exactly once per recap, so AI credits are
 spent once, not per page view.

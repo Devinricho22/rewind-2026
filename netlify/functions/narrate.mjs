@@ -152,7 +152,5 @@ export default async function handler(req) {
   if (source === "ai") {
     await store.saveNarrative(slug, result.narrative, result.superlatives);
   }
-  const payload = { narrative: result.narrative, superlatives: result.superlatives, source };
-  if (body.debug === true && aiError) payload.aiError = aiError;
-  return json(payload);
+  return json({ narrative: result.narrative, superlatives: result.superlatives, source });
 }
