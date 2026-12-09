@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>REWIND — Your 2026 in Review</title>
+<meta name="description" content="A year in review, rewound. Stats, superlatives, and the story of your 2026." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;800&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+<canvas id="confetti"></canvas>
+<div id="app"><div class="loading">⏪ Rewinding your 2026…</div></div>
+
+<script>
+const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const CAT_EMOJI = { work: "💼", love: "❤️", health: "🌱", fun: "🎉", money: "💸", learning: "📚", life: "✨" };
+const AWARD_EMOJI = ["🏆", "🌟", "🔥", "🎤", "💎", "🚀"];
+
+const app = document.getElementById("app");
+const slug = new URLSearchParams(location.search).get("slug");
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const tokenKey = `rewind:token:${slug}`;
+const getToken = () => { try { return localStorage.getItem(tokenKey); } catch { return null; } };
+
+/* ---------------- confetti (tiny, self-contained) ---------------- */
+function confettiBurst(duration = 2200) {
+  const cv = document.getElementById("confetti");
+  const ctx = cv.getContext("2d");
+  cv.width = innerWidth; cv.height = innerHeight;
+  const colors = ["#ffd166", "#ff5d8f", "#8b5cf6", "#4ade80", "#f6f1ff"];
+  const parts = Array.from({ length: 140 }, () => ({
+    x: Math.random() * cv.width,
+    y: -20 - Math.random() * cv.height * 0.4,
+    w: 6 + Math.random() * 7, h: 8 + Math.random() * 10,
+    vy: 2 + Math.random() * 3.5, vx: -1.5 + Math.random() * 3,
+    rot: Math.random() * Math.PI, vr: -0.12 + Math.random() * 0.24,
+    color: colors[Math.floor(Math.random() * colors.length)],
+  }));
+  const start = performance.now();
+  (function frame(now) {
+    const t = now - start;
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    for (const p of parts) {
+      p.x += p.vx; p.y += p.vy; p.rot += p.vr;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+      ctx.fillStyle = p.color; ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+      ctx.restore();
+    }
+    if (t < duration) requestAnimationFrame(frame);
+    else ctx.clearRect(0, 0, cv.width, cv.height);
+  })(start);
+}
+
+/* ---------------- rendering ---------------- */
+function card(inner, hint) {
+  return `<section class="card"><div class="inner">${inner}</div>${hint ? `<div class="scroll-hint">${hint}</div>` : ""}</section>`;
+}
+
+function render(data) {
+  const { displayName, themeWord, entries, stats } = data;
+  const first = displayName.split(/\s+/)[0];
+  const cards = [];
+
+  // Cover
+  cards.push(card(`
+    <div class="kicker">⏪ Rewind · 2026</div>
+    <h2>${esc(first)}'s year,<br/>rewound.</h2>
+    ${themeWord ? `<div class="big-word">${esc(themeWord)}</div><p>the one word for it all</p>` : `<p>${stats.totalMoments} moments. One unforgettable year.</p>`}
+  `, "Scroll for your story ↓"));
+
+  // Stats
+  cards.push(card(`
+    <div class="kicker">By the numbers</div>
+    <h3>The year in stats</h3>
+    <div class="stat-grid">
+      <div class="stat"><div class="num">${stats.totalMoments}</div><div class="lbl">moments worth remembering</div></div>
+      <div class="stat"><div class="num">${esc(stats.busiestMonthName || "—")}</div><div class="lbl">busiest month · ${stats.busiestMonthCount} highlight${stats.busiestMonthCount === 1 ? "" : "s"}</div></div>
+      <div class="stat"><div class="num">${stats.dominantCategory ? esc(stats.dominantCategory[0].toUpperCase() + stats.dominantCategory.slice(1)) : "—"}</div><div class="lbl">dominant energy · ${stats.dominantCategoryCount} moments</div></div>
+      <div class="stat"><div class="num">${stats.longestStreak} mo</div><div class="lbl">longest streak of active months${stats.longestStreakStartName ? `, from ${esc(stats.longestStreakStartName)}` : ""}</div></div>
+    </div>
+  `, "Keep going ↓"));
+
+  // Narrative
+  if (data.narrative) {
+    const paras = data.narrative.split(/\n\s*\n/).map((p) => `<p>${esc(p)}</p>`).join("");
+    cards.push(card(`<div class="kicker">The story</div><h3>${esc(first)}'s 2026, in words</h3><div class="narrative">${paras}</div>`, "And the awards go to… ↓"));
+  } else if (getToken()) {
+    cards.push(card(`
+      <div class="kicker">The story</div>
+      <h3>Your story is ready to be written</h3>
+      <p>We saved your highlights — now let REWIND turn them into your personal 2026 narrative, with superlatives.</p>
+      <div class="share-actions"><button class="btn" id="narrate-btn">✨ Write my story</button></div>
+      <div class="status" id="narrate-status"></div>
+      <div class="error" id="narrate-error"></div>
+    `));
+  } else {
+    cards.push(card(`
+      <div class="kicker">The story</div>
+      <h3>Still being written…</h3>
+      <p>${esc(first)} hasn't generated the written story for this REWIND yet. The stats and timeline below are all theirs, though.</p>
+    `, "Skip to the good stuff ↓"));
+  }
+
+  // Superlatives — one card each
+  if (Array.isArray(data.superlatives)) {
+    data.superlatives.forEach((s, i) => {
+      cards.push(card(`
+        <div class="award-emoji">${AWARD_EMOJI[i % AWARD_EMOJI.length]}</div>
+        <div class="kicker">Superlative</div>
+        <h3>${esc(s.title)}</h3>
+        <p>${esc(s.detail)}</p>
+      `, i === data.superlatives.length - 1 ? "Your year, month by month ↓" : "Next award ↓"));
+    });
+  }
+
+  // Timeline
+  const byMonth = new Map();
+  for (const e of entries) {
+    if (!byMonth.has(e.month)) byMonth.set(e.month, []);
+    byMonth.get(e.month).push(e);
+  }
+  const timeline = [...byMonth.entries()].sort((a, b) => a[0] - b[0]).map(([m, list]) => `
+    <div class="month">
+      <div class="mname">${MONTHS[m - 1]}</div>
+      ${list.map((e) => `<div class="moment">${CAT_EMOJI[e.category] || "✨"} <b>${esc(e.category)}</b> — ${esc(e.text)}</div>`).join("")}
+    </div>`).join("");
+  cards.push(card(`<div class="kicker">The timeline</div><h3>Month by month</h3><div class="timeline">${timeline}</div>`, "One last thing ↓"));
+
+  // Finale / share
+  cards.push(card(`
+    <div class="kicker">That's a wrap 🎬</div>
+    <h2>Share your 2026</h2>
+    <p>Download your share card, send the link to your people — then start collecting 2027.</p>
+    <div class="share-actions">
+      <button class="btn" id="download-card">⬇ Download share card</button>
+      <button class="btn ghost" id="copy-link">🔗 Copy link</button>
+      <a class="btn ghost" href="/" style="text-decoration:none">⏪ Make your own</a>
+    </div>
+    <div class="status" id="share-status"></div>
+  `));
+
+  app.innerHTML = `<div class="deck">${cards.join("")}</div>`;
+  confettiBurst();
+
+  const narrateBtn = document.getElementById("narrate-btn");
+  if (narrateBtn) narrateBtn.addEventListener("click", narrate);
+  document.getElementById("download-card").addEventListener("click", () => downloadShareCard(data));
+  document.getElementById("copy-link").addEventListener("click", async () => {
+    const st = document.getElementById("share-status");
+    try { await navigator.clipboard.writeText(location.href); st.textContent = "Link copied!"; }
+    catch { st.textContent = location.href; }
+    confettiBurst(1200);
+  });
+}
+
+async function narrate() {
+  const btn = document.getElementById("narrate-btn");
+  const status = document.getElementById("narrate-status");
+  const err = document.getElementById("narrate-error");
+  btn.disabled = true; status.textContent = "Writing your story…"; err.textContent = "";
+  try {
+    const res = await fetch("/api/narrate", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ slug, editToken: getToken() }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Could not generate your story.");
+    load(); // re-render with the cached narrative + superlatives
+  } catch (e) {
+    err.textContent = e.message;
+    btn.disabled = false;
+    status.textContent = "";
+  }
+}
+
+/* ---------------- share card (canvas PNG) ---------------- */
+function downloadShareCard(data) {
+  const { displayName, themeWord, stats } = data;
+  const W = 1080, H = 1350;
+  const cv = document.createElement("canvas");
+  cv.width = W; cv.height = H;
+  const ctx = cv.getContext("2d");
+
+  const grad = ctx.createLinearGradient(0, 0, W, H);
+  grad.addColorStop(0, "#150b2e"); grad.addColorStop(0.55, "#0a0616"); grad.addColorStop(1, "#241040");
+  ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
+
+  const glow = ctx.createRadialGradient(W * 0.85, H * 0.08, 60, W * 0.85, H * 0.08, 620);
+  glow.addColorStop(0, "rgba(139,92,246,0.5)"); glow.addColorStop(1, "rgba(139,92,246,0)");
+  ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
+
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#ffd166";
+  ctx.font = "700 40px Sora, sans-serif";
+  ctx.fillText("⏪  R E W I N D   ·   2 0 2 6", W / 2, 150);
+
+  ctx.fillStyle = "#f6f1ff";
+  ctx.font = "800 92px Sora, sans-serif";
+  const name = displayName.length > 18 ? displayName.slice(0, 18) + "…" : displayName;
+  ctx.fillText(`${name}'s year,`, W / 2, 330);
+  ctx.fillText("rewound.", W / 2, 440);
+
+  if (themeWord) {
+    const tg = ctx.createLinearGradient(W * 0.2, 0, W * 0.8, 0);
+    tg.addColorStop(0, "#ffd166"); tg.addColorStop(0.5, "#ff5d8f"); tg.addColorStop(1, "#8b5cf6");
+    ctx.fillStyle = tg;
+    ctx.font = "800 120px Sora, sans-serif";
+    ctx.fillText(themeWord, W / 2, 640);
+    ctx.fillStyle = "#b9aede"; ctx.font = "400 36px Sora, sans-serif";
+    ctx.fillText("the one word for it all", W / 2, 705);
+  }
+
+  ctx.fillStyle = "#f6f1ff"; ctx.font = "800 84px Sora, sans-serif";
+  const lines = [
+    [`${stats.totalMoments}`, "moments remembered"],
+    [`${stats.busiestMonthName || "—"}`, "busiest month"],
+    [`${stats.longestStreak} months`, "longest streak"],
+  ];
+  lines.forEach(([big, small], i) => {
+    const y = 860 + i * 130;
+    ctx.fillStyle = "#ffd166"; ctx.font = "800 72px Sora, sans-serif";
+    ctx.fillText(big, W / 2, y);
+    ctx.fillStyle = "#b9aede"; ctx.font = "400 34px Sora, sans-serif";
+    ctx.fillText(small, W / 2, y + 48);
+  });
+
+  ctx.fillStyle = "#b9aede"; ctx.font = "600 32px Sora, sans-serif";
+  ctx.fillText(location.origin + "/r/" + slug, W / 2, H - 70);
+
+  cv.toBlob((blob) => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `rewind-${slug}.png`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    confettiBurst(1500);
+  }, "image/png");
+}
+
+/* ---------------- boot ---------------- */
+async function load() {
+  if (!slug) { app.innerHTML = `<div class="notfound"><h2>No REWIND here</h2><p><a href="/">Make your own →</a></p></div>`; return; }
+  try {
+    const res = await fetch(`/api/recaps/${encodeURIComponent(slug)}`);
+    if (res.status === 404) { app.innerHTML = `<div class="notfound"><h2>This REWIND doesn't exist (yet)</h2><p><a href="/">Make your own →</a></p></div>`; return; }
+    if (!res.ok) throw new Error("load failed");
+    render(await res.json());
+  } catch {
+    app.innerHTML = `<div class="notfound"><h2>Couldn't load this REWIND</h2><p>Please try again in a moment.</p></div>`;
+  }
+}
+load();
+</script>
+</body>
+</html>

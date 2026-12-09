@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>REWIND — Your 2026 in Review</title>
+<meta name="description" content="Turn your year's highlights into a beautiful, shareable story. Your 2026, rewound." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;800&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <main class="wrap">
+    <div class="logo">⏪ Rewind</div>
+    <section class="hero">
+      <h1>Your 2026,<br /><span class="grad">rewound.</span></h1>
+      <p>
+        Drop in your highlights month by month — the wins, the plot twists, the quiet
+        little moments — and REWIND turns them into a gorgeous, shareable year-in-review
+        story, complete with stats, superlatives, and a narrative written just for you.
+      </p>
+    </section>
+
+    <form class="panel" id="create-form">
+      <label for="displayName">Your display name</label>
+      <input type="text" id="displayName" maxlength="80" placeholder="e.g. Devin" required />
+
+      <label for="themeWord">Your 2026 in one word</label>
+      <input type="text" id="themeWord" maxlength="40" placeholder="e.g. Becoming" />
+
+      <label>Your monthly highlights <span style="text-transform:none; letter-spacing:0">(up to 12 — one per month works great)</span></label>
+      <div id="entries"></div>
+
+      <div class="form-actions">
+        <button type="button" class="btn ghost small" id="add-entry">+ Add a moment</button>
+        <span class="hint" id="entry-count"></span>
+      </div>
+
+      <div class="form-actions">
+        <button type="submit" class="btn" id="submit-btn">✨ Create my REWIND</button>
+      </div>
+      <div class="status" id="status"></div>
+      <div class="error" id="error"></div>
+      <p class="hint">
+        No account, no login. You'll get a public link to share, plus a private edit
+        token (saved in this browser) that unlocks your AI-written story.
+      </p>
+    </form>
+  </main>
+
+<script>
+const CATEGORIES = ["work", "love", "health", "fun", "money", "learning", "life"];
+const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const MAX = 12;
+
+const entriesEl = document.getElementById("entries");
+const countEl = document.getElementById("entry-count");
+const addBtn = document.getElementById("add-entry");
+
+function entryRow(month) {
+  const row = document.createElement("div");
+  row.className = "entry-row";
+  const monthSel = document.createElement("select");
+  monthSel.className = "month";
+  MONTHS.forEach((m, i) => {
+    const o = document.createElement("option");
+    o.value = i + 1; o.textContent = m;
+    if (i + 1 === month) o.selected = true;
+    monthSel.appendChild(o);
+  });
+  const catSel = document.createElement("select");
+  catSel.className = "category";
+  CATEGORIES.forEach((c) => {
+    const o = document.createElement("option");
+    o.value = c; o.textContent = c[0].toUpperCase() + c.slice(1);
+    catSel.appendChild(o);
+  });
+  const txt = document.createElement("input");
+  txt.type = "text"; txt.className = "txt"; txt.maxLength = 280;
+  txt.placeholder = "What happened this month?";
+  const rm = document.createElement("button");
+  rm.type = "button"; rm.className = "remove"; rm.textContent = "✕"; rm.title = "Remove";
+  rm.addEventListener("click", () => { row.remove(); refresh(); });
+  row.append(monthSel, catSel, txt, rm);
+  return row;
+}
+
+function refresh() {
+  const n = entriesEl.children.length;
+  countEl.textContent = `${n} of ${MAX} moments`;
+  addBtn.disabled = n >= MAX;
+}
+addBtn.addEventListener("click", () => {
+  const next = Math.min(entriesEl.children.length + 1, 12);
+  entriesEl.appendChild(entryRow(next));
+  refresh();
+});
+
+// Seed with three rows, Jan–Mar.
+[1, 2, 3].forEach((m) => entriesEl.appendChild(entryRow(m)));
+refresh();
+
+document.getElementById("create-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const errEl = document.getElementById("error");
+  const statusEl = document.getElementById("status");
+  const btn = document.getElementById("submit-btn");
+  errEl.textContent = ""; statusEl.textContent = "";
+
+  const displayName = document.getElementById("displayName").value.trim();
+  const themeWord = document.getElementById("themeWord").value.trim();
+  const entries = [...entriesEl.querySelectorAll(".entry-row")]
+    .map((row) => ({
+      month: Number(row.querySelector(".month").value),
+      category: row.querySelector(".category").value,
+      text: row.querySelector(".txt").value.trim(),
+    }))
+    .filter((e) => e.text);
+
+  if (!displayName) { errEl.textContent = "Please add your display name."; return; }
+  if (entries.length === 0) { errEl.textContent = "Add at least one highlight moment."; return; }
+
+  btn.disabled = true;
+  statusEl.textContent = "Building your REWIND…";
+  try {
+    const res = await fetch("/api/recaps", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ displayName, themeWord, entries }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Something went wrong.");
+
+    // Save the edit token in this browser so the recap page can unlock narration.
+    try { localStorage.setItem(`rewind:token:${data.slug}`, data.editToken); } catch {}
+
+    statusEl.textContent = "Writing your story…";
+    // Best effort: generate + cache the narrative now (never blocks for long).
+    try {
+      await Promise.race([
+        fetch("/api/narrate", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ slug: data.slug, editToken: data.editToken }),
+        }),
+        new Promise((r) => setTimeout(r, 20000)),
+      ]);
+    } catch {}
+
+    window.location.href = data.url;
+  } catch (err) {
+    errEl.textContent = err.message;
+    statusEl.textContent = "";
+    btn.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
